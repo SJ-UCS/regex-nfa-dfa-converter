@@ -238,9 +238,9 @@ body{
 .trans-table td{padding:7px 10px;border-bottom:1px solid rgba(126,160,223,.15)}
 .trans-table tr:hover td{background:rgba(224,235,255,.45)}
 .badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:600;border:1px solid transparent}
-.badge-start{background:#e0edff;color:#0f4f96;border-color:#b6d3ff}
-.badge-acc{background:#e6f9ec;color:#1f7a3b;border-color:#b9ebc8}
-.badge-dead{background:#f4f4f5;color:#52525b;border-color:#d4d4d8}
+.badge-start{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7}
+.badge-acc{background:#fff3e0;color:#ef6c00;border-color:#ffcc80}
+.badge-dead{background:#eeeeee;color:#616161;border-color:#bdbdbd}
 
 @media (max-width:768px){
   #app{margin:12px;padding:1rem;border-radius:16px}
@@ -282,10 +282,10 @@ body{
   </div>
 
   <div class="legend">
-    <span class="leg"><span class="leg-c" style="background:#e6f1fb;border-color:#185fa5"></span>start</span>
-    <span class="leg"><span class="leg-c" style="background:#eaf3de;border-color:#3b6d11"></span>accept</span>
-    <span class="leg"><span class="leg-c" style="background:var(--color-background-secondary);border-color:#888"></span>normal</span>
-    <span class="leg"><span class="leg-c" style="background:#f1efe8;border-color:#b4b2a9"></span>dead (DFA)</span>
+    <span class="leg"><span class="leg-c" style="background:#4CAF50;border-color:#2E7D32"></span>start</span>
+    <span class="leg"><span class="leg-c" style="background:#FF9800;border-color:#EF6C00"></span>accept</span>
+    <span class="leg"><span class="leg-c" style="background:#2196F3;border-color:#1565C0"></span>normal</span>
+    <span class="leg"><span class="leg-c" style="background:#9E9E9E;border-color:#616161"></span>dead (DFA)</span>
   </div>
 
   <div id="pane-nfa">
@@ -308,6 +308,7 @@ body{
   </div>
 </div>
 
+<script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
 <script>
 let curNFA=null, curDFA=null, nfaStates=[], dfaData=null;
 let sid=0;
@@ -435,71 +436,81 @@ function switchTab(t){
   });
 }
 
-function layoutGraph(nodes, edges, nodeR=22){
-  const ranks={};
-  const adj={};
-  nodes.forEach(n=>{adj[n.id]=[];});
-  edges.forEach(e=>{if(e.from!==e.to)(adj[e.from]||[]).push(e.to);});
-  const startNode=nodes.find(n=>n.isStart)||nodes[0];
-  const q=[startNode.id];const vis=new Set([startNode.id]);ranks[startNode.id]=0;
-  while(q.length){const id=q.shift();(adj[id]||[]).forEach(to=>{if(!vis.has(to)){vis.add(to);ranks[to]=ranks[id]+1;q.push(to);}});}
-  nodes.forEach(n=>{if(ranks[n.id]===undefined)ranks[n.id]=Object.keys(ranks).length;});
-  const groups={};
-  nodes.forEach(n=>{const r=ranks[n.id];if(!groups[r])groups[r]=[];groups[r].push(n.id);});
-  const maxR=Math.max(...Object.keys(groups).map(Number));
-  const SX=110,SY=85,PX=60,PY=50;
+function layoutGraph(nodes, edges, nodeR=26){
+  const g=new dagre.graphlib.Graph({multigraph:true});
+  g.setGraph({rankdir:'LR',nodesep:80,ranksep:120,marginx:80,marginy:80});
+  g.setDefaultEdgeLabel(()=>({}));
+
+  nodes.forEach(n=>g.setNode(String(n.id),{width:60,height:60}));
+  edges.forEach((e,i)=>g.setEdge(String(e.from),String(e.to),{label:e.label},`${e.from}-${e.to}-${i}`));
+  dagre.layout(g);
+
   const pos={};
-  for(let r=0;r<=maxR;r++){
-    const g=groups[r]||[];
-    g.forEach((id,i)=>{pos[id]={x:PX+r*SX, y:PY+i*SY};});
-  }
-  const maxRows=Math.max(...Object.values(groups).map(g=>g.length));
-  return{pos,W:Math.max(PX*2+(maxR+1)*SX,200),H:Math.max(PY*2+maxRows*SY,120)};
+  nodes.forEach(n=>{const p=g.node(String(n.id));pos[n.id]={x:p.x,y:p.y};});
+  const gl=g.graph();
+  return{pos,W:Math.ceil((gl.width||600)+120),H:Math.ceil((gl.height||300)+120),graph:g};
 }
 
 function svgArrow(){
-return ` <defs> <marker id="arrow"
-   viewBox="0 0 10 10"
-   refX="10"
-   refY="5"
-   markerWidth="7"
-   markerHeight="7"
-   orient="auto">
-  <path d="M0 0 L10 5 L0 10 Z" fill="#333"/>
-</marker>
+return `<defs>
+  <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="3" orient="auto">
+    <path d="M0,0 L10,3 L0,6 Z" fill="#333"/>
+  </marker>
 </defs>`;
 }
 
-function drawEdges(nodes,edges,pos,R,forDFA){
+function drawEdges(nodes,edges,pos,R,forDFA,graph){
   let s='';
   const byPair={};
   edges.forEach(e=>{const k=`${e.from}-${e.to}`;if(!byPair[k])byPair[k]=[];byPair[k].push(e.label);});
-  const drawn=new Set();
-  edges.forEach(e=>{
-    const k=`${e.from}-${e.to}`;
-    if(drawn.has(k))return;drawn.add(k);
-    const lbl=byPair[k].join(',');
-    const p1=pos[e.from],p2=pos[e.to];if(!p1||!p2)return;
-    const isEps=lbl==='ε';
-    const col=isEps?'#7b8499':'#333';
-    const revK=`${e.to}-${e.from}`;
-    const hasBoth=byPair[revK]&&e.from!==e.to;
-    let pathD,lx,ly;
-    if(e.from===e.to){
-      const x=p1.x,y=p1.y-R;
-      pathD=`M${x} ${y} C${x+30} ${y-40},${x-30} ${y-40},${x} ${y}`;
-      lx=x;ly=y-42;
-    } else {
-      const dx=p2.x-p1.x,dy=p2.y-p1.y,d=Math.sqrt(dx*dx+dy*dy);
-      const ux=dx/d,uy=dy/d;
-      const sx=p1.x+ux*R,sy=p1.y+uy*R,ex=p2.x-ux*R,ey=p2.y-uy*R;
-      const off=hasBoth?34:18,nx=-uy,ny=ux;
-      const mx=(sx+ex)/2+nx*off,my=(sy+ey)/2+ny*off;
-      pathD=`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`;
-      lx=(sx+mx*2+ex)/4;ly=(sy+my*2+ey)/4;
+  const items=[];
+  Object.entries(byPair).forEach(([k,labels])=>{
+    const [from,to]=k.split('-').map(Number);
+    const revK=`${to}-${from}`;
+    const hasBoth=Boolean(byPair[revK]&&from!==to);
+    if(forDFA){
+      labels.forEach((lbl,idx)=>items.push({from,to,lbl,idx,count:labels.length,hasBoth}));
+    }else{
+      items.push({from,to,lbl:labels.join(','),idx:0,count:1,hasBoth});
     }
-    s+=`<path d="${pathD}" fill="none" stroke="${col}" stroke-width="2" marker-end="url(#arrow)" ${isEps?'stroke-dasharray="4 3"':''}/>`;
-    s+=`<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-size="14" font-family="var(--font-mono,monospace)" fill="#222">${lbl}</text>`;
+  });
+  items.forEach(({from,to,lbl,idx,count,hasBoth})=>{
+    const p1=pos[from],p2=pos[to];if(!p1||!p2)return;
+    let pathD,lx,ly;
+    if(from===to){
+      const x=p1.x,y=p1.y-R-6;
+      const loopSpread=(idx-(count-1)/2)*14;
+      pathD=`M${x+loopSpread} ${y} C${x+45+loopSpread} ${y-80},${x-45+loopSpread} ${y-80},${x+loopSpread} ${y}`;
+      lx=x;
+      ly=y-48-loopSpread*0.2;
+    } else {
+      const edgeObj=graph&&graph.edge({v:String(from),w:String(to),name:`${from}-${to}-${idx}`});
+      const pts=edgeObj&&edgeObj.points?edgeObj.points:[];
+      const dx=p2.x-p1.x,dy=p2.y-p1.y,d=Math.sqrt(dx*dx+dy*dy)||1;
+      const ux=dx/d,uy=dy/d;
+        // Keep arrowheads clearly outside node circles.
+        const EDGE_GAP=R+14;
+        const sx=p1.x+ux*EDGE_GAP,sy=p1.y+uy*EDGE_GAP,ex=p2.x-ux*EDGE_GAP,ey=p2.y-uy*EDGE_GAP;
+      const nx=-uy,ny=ux;
+      const dirSign=from<to?1:-1;
+      const curveBase=hasBoth?(forDFA?30:42)*dirSign:0;
+      const spread=(idx-(count-1)/2)*(forDFA?20:0);
+
+      if(pts.length>=2){
+        const mid=pts[Math.floor(pts.length/2)];
+        const ctrlX=mid.x+nx*(curveBase+spread),ctrlY=mid.y+ny*(curveBase+spread);
+        pathD=`M${sx} ${sy} Q${ctrlX} ${ctrlY} ${ex} ${ey}`;
+        lx=(sx+ctrlX*2+ex)/4;
+        ly=(sy+ctrlY*2+ey)/4;
+      }else{
+        const mx=(sx+ex)/2+nx*(curveBase+spread),my=(sy+ey)/2+ny*(curveBase+spread);
+        pathD=`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`;
+        lx=(sx+mx*2+ex)/4;
+        ly=(sy+my*2+ey)/4;
+      }
+    }
+    s+=`<path d="${pathD}" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" ${lbl==='ε'?'stroke-dasharray="4 3"':''}/>`;
+    s+=`<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" font-size="${forDFA?15:16}" font-family="var(--font-mono,monospace)" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke" font-weight="700">${lbl}</text>`;
   });
   return s;
 }
@@ -509,13 +520,13 @@ function drawNodes(nodes,pos,R,labelFn){
   nodes.forEach(n=>{
     const p=pos[n.id];if(!p)return;
     const isS=n.isStart,isA=n.accept,isDead=n.isDead;
-    const fill=isDead?'#f1efe8':isS?'#e6f1fb':isA?'#eaf3de':'var(--color-background-secondary)';
-    const stroke=isDead?'#b4b2a9':isS?'#185fa5':isA?'#3b6d11':'#888';
-    const sw=(isS||isA)?1.5:0.5;
+    const fill=isDead?'#9E9E9E':isA?'#FF9800':isS?'#4CAF50':'#2196F3';
+    const stroke=isDead?'#616161':isA?'#EF6C00':isS?'#2E7D32':'#1565C0';
+    const sw=2;
     s+=`<circle cx="${p.x}" cy="${p.y}" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-    if(isA)s+=`<circle cx="${p.x}" cy="${p.y}" r="${R-5}" fill="none" stroke="${stroke}" stroke-width="0.8"/>`;
-    if(isS)s+=`<path d="M${p.x-R-18} ${p.y-8} L${p.x-R-3} ${p.y} L${p.x-R-18} ${p.y+8}" fill="none" stroke="${stroke}" stroke-width="1" marker-end="url(#arrow)"/>`;
-    s+=`<text x="${p.x}" y="${p.y}" text-anchor="middle" dominant-baseline="central" font-size="11" font-family="var(--font-sans,sans-serif)" fill="${stroke}" font-weight="500">${labelFn(n)}</text>`;
+    if(isA)s+=`<circle cx="${p.x}" cy="${p.y}" r="${R-6}" fill="none" stroke="${stroke}" stroke-width="2"/>`;
+    if(isS)s+=`<path d="M${p.x-R-32} ${p.y} L${p.x-R-6} ${p.y}" fill="none" stroke="#333" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>`;
+    s+=`<text x="${p.x}" y="${p.y}" text-anchor="middle" dominant-baseline="central" font-size="12" font-family="var(--font-sans,sans-serif)" fill="#111" font-weight="700">${labelFn(n)}</text>`;
   });
   return s;
 }
@@ -524,20 +535,24 @@ function renderNFASvg(){
   const nodes=nfaStates.map(s=>({id:s.id,isStart:s.id===curNFA.start.id,accept:s.accept}));
   const edges=[];
   nfaStates.forEach(s=>Object.entries(s.trans).forEach(([l,ts])=>ts.forEach(t=>edges.push({from:s.id,to:t.id,label:l}))));
-  const {pos,W,H}=layoutGraph(nodes,edges);
+  const {pos,W,H,graph}=layoutGraph(nodes,edges);
   const svg=document.getElementById('svg-nfa');
   svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,22,false)+drawNodes(nodes,pos,22,n=>`q${n.id}`);
+  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,26,false,graph)+drawNodes(nodes,pos,26,n=>`q${n.id}`);
 }
 
 function renderDFASvg(){
   const dfa=dfaData;
   const nodes=dfa.states.map(s=>({id:s.id,isStart:s.isStart,accept:s.accept,isDead:s.nfaIds.length===0}));
-  const edges=dfa.trans;
-  const {pos,W,H}=layoutGraph(nodes,edges);
+  // Build edges from the same transition mapping as table rendering for consistency.
+  const trMap={};
+  dfa.trans.forEach(t=>{if(!trMap[t.from])trMap[t.from]={};trMap[t.from][t.label]=t.to;});
+  const edges=[];
+  dfa.states.forEach(s=>dfa.alpha.forEach(c=>{const to=(trMap[s.id]||{})[c];if(to!==undefined)edges.push({from:s.id,to,label:c});}));
+  const {pos,W,H,graph}=layoutGraph(nodes,edges);
   const svg=document.getElementById('svg-dfa');
   svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,22,true)+drawNodes(nodes,pos,22,n=>`D${n.id}`);
+  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,26,true,graph)+drawNodes(nodes,pos,26,n=>`D${n.id}`);
 }
 
 function buildTable(){
