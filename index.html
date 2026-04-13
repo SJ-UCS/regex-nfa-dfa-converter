@@ -1,636 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regex → Automata Simulator</title>
+
+<!-- Graph Library -->
+<script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/dagre/dist/dagre.min.js"></script>
+<script src="https://unpkg.com/cytoscape-dagre/cytoscape-dagre.js"></script>
 
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+/* ===== IMPORT FONTS ===== */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@300;400;600;700&display=swap');
 
-:root{
-  --bg-main:#f4f8ff;
-  --bg-grad-1:#dbeafe;
-  --bg-grad-2:#ede9fe;
-  --glass-bg:rgba(255,255,255,.65);
-  --glass-border:rgba(255,255,255,.4);
-  --text:#10213d;
-  --text-soft:#4e5f80;
-  --line:#b8c7e6;
-  --line-strong:#7ea0df;
-  --brand-1:#6366f1;
-  --brand-2:#8b5cf6;
-  --brand-3:#0ea5e9;
-  --ok:#16a34a;
-  --warn:#dc2626;
+/* ===== CSS VARIABLES ===== */
+:root {
+  --bg:        #060a10;
+  --surface:   #0d1520;
+  --surface2:  #111d2e;
+  --border:    #1e3050;
+  --accent:    #00d4ff;
+  --accent2:   #7c3aed;
+  --accept:    #10b981;
+  --reject:    #ef4444;
+  --text:      #e2eaf5;
+  --muted:     #5b7a9a;
+  --mono:      'JetBrains Mono', monospace;
+  --sans:      'Space Grotesk', sans-serif;
 }
 
-*{box-sizing:border-box;margin:0;padding:0}
-body{
-  font-family:'Inter',var(--font-sans,sans-serif);
-  color:var(--text);
-  background:
-    radial-gradient(circle at 8% 10%,rgba(139,92,246,.2),transparent 35%),
-    radial-gradient(circle at 92% 8%,rgba(14,165,233,.22),transparent 35%),
-    linear-gradient(160deg,var(--bg-main) 0%,var(--bg-grad-1) 45%,var(--bg-grad-2) 100%);
-  min-height:100vh;
-}
-#app{
-  max-width:1180px;
-  margin:20px auto;
-  padding:1.25rem;
-  border-radius:20px;
-  border:1px solid var(--glass-border);
-  background:var(--glass-bg);
-  backdrop-filter:blur(10px);
-  box-shadow:0 18px 40px rgba(21,36,77,.12);
-}
-.top-bar{display:flex;gap:10px;margin-bottom:1rem;align-items:center;flex-wrap:wrap}
-.top-bar input{
-  flex:1;
-  min-width:220px;
-  font-size:14px;
-  font-family:var(--font-mono,monospace);
-  height:42px;
-  padding:0 14px;
-  border-radius:10px;
-  border:1px solid var(--line-strong);
-  background:rgba(255,255,255,.75);
-  color:var(--text);
-  box-shadow:0 6px 18px rgba(59,91,163,.08);
-  transition:all .25s ease;
-}
-.top-bar input:hover,.sim-bar input:hover{border-color:#5f84cc}
-.top-bar input:focus,.sim-bar input:focus{
-  outline:none;
-  border-color:var(--brand-1);
-  box-shadow:0 0 0 3px rgba(99,102,241,.18),0 10px 24px rgba(54,82,154,.14);
-  background:#fff;
-}
-.btn{
-  height:40px;
-  padding:0 16px;
-  border-radius:10px;
-  border:1px solid rgba(99,102,241,.35);
-  background:linear-gradient(135deg,#eef2ff,#dbeafe);
-  color:#1f2a44;
-  font-size:13px;
-  font-weight:600;
-  letter-spacing:.1px;
-  cursor:pointer;
-  box-shadow:0 8px 16px rgba(93,116,170,.16);
-  transition:transform .18s ease,box-shadow .2s ease,filter .2s ease,background .2s ease;
-}
-.btn:hover{
-  transform:translateY(-1px) scale(1.03);
-  background:linear-gradient(135deg,#e0e7ff,#c7d2fe);
-  box-shadow:0 12px 22px rgba(75,95,150,.22);
-}
-.btn:active{transform:translateY(0) scale(.99)}
-.btn.pri{
-  background:linear-gradient(135deg,var(--brand-1),var(--brand-2));
-  color:#fff;
-  border-color:rgba(99,102,241,.55);
-}
-.btn.pri:hover{
-  background:linear-gradient(135deg,var(--brand-2),var(--brand-3));
-  filter:saturate(1.1);
-}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1rem}
-.chips-label{font-size:12px;color:var(--text-soft);align-self:center;font-weight:600}
-.chip{
-  padding:5px 11px;
-  border-radius:999px;
-  border:1px solid #c7c9ff;
-  font-size:12px;
-  font-family:var(--font-mono,monospace);
-  cursor:pointer;
-  background:#f3f4ff;
-  color:#3d4f7f;
-  transition:all .2s ease;
-}
-.chip:nth-child(2){background:#eef6ff;border-color:#b9d7ff}
-.chip:nth-child(3){background:#f4f1ff;border-color:#ccc0ff}
-.chip:nth-child(4){background:#ecfeff;border-color:#b7f0fa}
-.chip:nth-child(5){background:#fef3f2;border-color:#fecaca}
-.chip:nth-child(6){background:#f0fdf4;border-color:#bbf7d0}
-.chip:hover{
-  transform:scale(1.05);
-  border-color:#7c89e6;
-  color:#1f2a44;
-  box-shadow:0 8px 16px rgba(87,107,167,.15);
-}
-.err{
-  font-size:13px;
-  color:var(--warn);
-  margin-bottom:1rem;
-  padding:10px 12px;
-  background:rgba(220,38,38,.08);
-  border:1px solid rgba(220,38,38,.2);
-  border-radius:10px;
-  display:none;
-}
-.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:1rem}
-.stat-card{
-  background:linear-gradient(145deg,rgba(255,255,255,.72),rgba(236,243,255,.9));
-  border:1px solid rgba(126,160,223,.3);
-  border-radius:12px;
-  padding:12px;
-  box-shadow:0 10px 22px rgba(71,95,151,.12);
-}
-.stat-val{font-size:22px;font-weight:700;line-height:1;color:#243e73}
-.stat-lbl{font-size:11px;color:var(--text-soft);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
-.tabs{
-  display:flex;
-  gap:8px;
-  margin-bottom:1rem;
-  border:none;
-  border-radius:999px;
-  width:fit-content;
-  padding:6px;
-  background:rgba(255,255,255,.58);
-  box-shadow:inset 0 0 0 1px rgba(126,160,223,.25);
-}
-.tab{
-  padding:8px 16px;
-  font-size:13px;
-  cursor:pointer;
-  background:transparent;
-  border:none;
-  border-radius:999px;
-  color:var(--text-soft);
-  font-weight:600;
-  transition:all .2s ease;
-}
-.tab:hover{background:rgba(99,102,241,.12);color:#2a3f73;transform:translateY(-1px)}
-.tab.active{
-  background:linear-gradient(135deg,var(--brand-1),var(--brand-2));
-  color:#fff;
-  box-shadow:0 8px 16px rgba(99,102,241,.26);
-}
-.diagram-wrap{
-  width:100%;
-  overflow-x:auto;
-  border:1px solid rgba(126,160,223,.3);
-  border-radius:14px;
-  margin-bottom:1rem;
-  padding:12px;
-  background:linear-gradient(160deg,rgba(255,255,255,.8),rgba(233,243,255,.8));
-  box-shadow:0 14px 26px rgba(58,87,142,.12);
-}
-.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-soft);margin-bottom:1rem}
-.leg{display:flex;align-items:center;gap:6px}
-.leg-c{width:13px;height:13px;border-radius:50%;border:1.5px solid}
-.sim-bar{display:flex;gap:10px;margin-bottom:.7rem;align-items:center;flex-wrap:wrap}
-.sim-bar input{
-  flex:1;
-  min-width:220px;
-  height:40px;
-  padding:0 14px;
-  border-radius:10px;
-  border:1px solid var(--line-strong);
-  background:rgba(255,255,255,.75);
-  color:var(--text);
-  font-family:var(--font-mono,monospace);
-  font-size:14px;
-  box-shadow:0 6px 18px rgba(59,91,163,.08);
-  transition:all .25s ease;
-}
-.sim-result{
-  font-size:14px;
-  padding:10px 12px;
-  border-radius:10px;
-  display:none;
-  font-weight:600;
-  margin-bottom:.6rem;
-  border:1px solid transparent;
-}
-.sim-result.acc{background:rgba(22,163,74,.1);color:var(--ok);border-color:rgba(22,163,74,.25);display:block}
-.sim-result.rej{background:rgba(220,38,38,.1);color:var(--warn);border-color:rgba(220,38,38,.25);display:block}
-.steps-box{
-  font-size:12px;
-  color:var(--text-soft);
-  max-height:120px;
-  overflow-y:auto;
-  display:none;
-  border:1px solid rgba(126,160,223,.25);
-  border-radius:10px;
-  padding:8px 10px;
-  background:rgba(255,255,255,.55);
-}
-.steps-box.show{display:block}
-.step-row{padding:4px 0;border-bottom:1px solid rgba(126,160,223,.2);font-family:var(--font-mono,monospace)}
-.step-row:last-child{border-bottom:none}
-.trans-table{
-  width:100%;
-  border-collapse:separate;
-  border-spacing:0;
-  font-size:12px;
-  font-family:var(--font-mono,monospace);
-  margin-bottom:1rem;
-  overflow:hidden;
-  border:1px solid rgba(126,160,223,.25);
-  border-radius:12px;
-  background:rgba(255,255,255,.68);
-}
-.trans-table th{
-  text-align:left;
-  padding:8px 10px;
-  border-bottom:1px solid rgba(126,160,223,.3);
-  color:var(--text-soft);
-  font-weight:600;
-  background:rgba(238,244,255,.8);
-}
-.trans-table td{padding:7px 10px;border-bottom:1px solid rgba(126,160,223,.15)}
-.trans-table tr:hover td{background:rgba(224,235,255,.45)}
-.badge{display:inline-block;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:600;border:1px solid transparent}
-.badge-start{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7}
-.badge-acc{background:#fff3e0;color:#ef6c00;border-color:#ffcc80}
-.badge-dead{background:#eeeeee;color:#616161;border-color:#bdbdbd}
+/* ===== RESET / GLOBAL ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-@media (max-width:768px){
-  #app{margin:12px;padding:1rem;border-radius:16px}
-  .tabs{width:100%;overflow-x:auto}
-  .tab{white-space:nowrap}
-  .btn{height:38px}
-  .top-bar input,.sim-bar input{min-width:100%}
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
 }
+
+/* subtle grid background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ===== HEADER ===== */
+header {
+  position: relative;
+  z-index: 1;
+  padding: 36px 24px 20px;
+  text-align: center;
+}
+
+header h1 {
+  font-family: var(--mono);
+  font-size: clamp(1.3rem, 3vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+header p {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  letter-spacing: 1px;
+}
+
+/* ===== MAIN LAYOUT ===== */
+main {
+  position: relative;
+  z-index: 1;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 20px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ===== PANELS ===== */
+.panel {
+  background: var(--surface);
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-label {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-transform: uppercase;
+  width: 100%;
+  margin-bottom: 2px;
+}
+
+/* ===== INPUTS ===== */
+input[type="text"] {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  outline: none;
+  transition: border-color .2s;
+}
+input[type="text"]:focus { border-color: var(--accent); }
+input[type="text"]::placeholder { color: var(--muted); }
+
+/* ===== SELECT ===== */
+select {
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  outline: none;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+select:focus { border-color: var(--accent); }
+
+/* ===== BUTTONS ===== */
+button {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  font-family: var(--sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all .2s;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #0284c7, var(--accent2));
+  color: #fff;
+}
+.btn-primary:hover { filter: brightness(1.15); transform: translateY(-1px); }
+
+.btn-secondary {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.btn-ghost:hover { border-color: var(--accept); color: var(--accept); }
+
+/* ===== STATUS ===== */
+#status {
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-align: center;
+  min-height: 28px;
+  transition: color .3s;
+}
+.status-accept { color: var(--accept) !important; }
+.status-reject { color: var(--reject) !important; }
+
+/* ===== GRAPH AREA ===== */
+#cy-wrapper {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+#cy-label {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-transform: uppercase;
+  z-index: 10;
+  pointer-events: none;
+}
+
+#cy {
+  width: 100%;
+  height: 460px;
+  background: transparent;
+}
+
+/* ===== TRANSITION TABLE ===== */
+.table-section h2 {
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+th, td {
+  padding: 10px 16px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  background: var(--surface2);
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+td { background: var(--surface); color: var(--text); }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--surface2); }
+
+/* ===== STATE HIGHLIGHT ANIMATION ===== */
+@keyframes pulse-ring {
+  0%   { box-shadow: 0 0 0 0 rgba(0,212,255,.6); }
+  70%  { box-shadow: 0 0 0 10px rgba(0,212,255,0); }
+  100% { box-shadow: 0 0 0 0 rgba(0,212,255,0); }
+}
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 640px) {
+  input[type="text"] { min-width: 100%; }
+  #cy { height: 340px; }
+}
+
+#transitionTableContainer {
+  width: 100%;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+}
+
+.panel, #cy-wrapper {
+  flex: 1;
+}
+
 </style>
 
-<div id="app">
-  <div class="top-bar">
-    <input id="ri" type="text" placeholder="(a|b)*abb" value="(a|b)*abb" spellcheck="false"/>
-    <button class="btn pri" onclick="run()">Build</button>
-  </div>
-  <div class="chips">
-    <span class="chips-label">Try:</span>
-    <span class="chip" onclick="setEx('(a|b)*abb')">(a|b)*abb</span>
-    <span class="chip" onclick="setEx('a*b+')">a*b+</span>
-    <span class="chip" onclick="setEx('(0|1)*00')">(0|1)*00</span>
-    <span class="chip" onclick="setEx('ab?c')">ab?c</span>
-    <span class="chip" onclick="setEx('(a|b)*(aa|bb)')">(a|b)*(aa|bb)</span>
-  </div>
-  <div class="err" id="err"></div>
+<style>
 
-  <div class="stats-row">
-    <div class="stat-card"><div class="stat-val" id="s-nfa-st">—</div><div class="stat-lbl">NFA states</div></div>
-    <div class="stat-card"><div class="stat-val" id="s-nfa-tr">—</div><div class="stat-lbl">NFA transitions</div></div>
-    <div class="stat-card"><div class="stat-val" id="s-dfa-st">—</div><div class="stat-lbl">DFA states</div></div>
-    <div class="stat-card"><div class="stat-val" id="s-dfa-tr">—</div><div class="stat-lbl">DFA transitions</div></div>
-    <div class="stat-card"><div class="stat-val" id="s-alpha">—</div><div class="stat-lbl">alphabet</div></div>
+/* ===== THEME ===== */
+
+:root{
+--bg:#f7fff9;
+--surface:#ffffff;
+--surface2:#fff5ef;
+
+--primary:#22c55e;
+--primary-dark:#16a34a;
+
+--accent:#ffb38a;
+--accent-soft:#ffe6d8;
+
+--border:#e6f4ea;
+
+--text:#1e293b;
+--muted:#6b7280;
+
+--radius:18px;
+--radius-lg:24px;
+
+--shadow:0 10px 30px rgba(0,0,0,0.06);
+
+--mono:"JetBrains Mono",monospace;
+}
+
+/* ===== BODY ===== */
+
+body{
+background:linear-gradient(180deg,#f7fff9 0%,#fff8f4 100%);
+color:var(--text);
+font-family:Inter,system-ui;
+}
+
+/* ===== GRID BACKGROUND ===== */
+
+body::before{
+content:"";
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background-image:
+linear-gradient(rgba(0,0,0,0.04) 1px, transparent 1px),
+linear-gradient(90deg, rgba(0,0,0,0.04) 1px, transparent 1px);
+background-size:40px 40px;
+pointer-events:none;
+z-index:-1;
+}
+
+
+/* ===== WORKSPACE ===== */
+
+.workspace{
+width:98%;
+max-width:2000px;
+margin:auto;
+padding:20px;
+display:flex;
+flex-direction:column;
+gap:30px;
+}
+
+/* ===== PANEL ===== */
+
+.panel{
+background:var(--surface);
+border:1px solid var(--border);
+width:100%;
+padding:28px;
+border-radius:22px;
+box-shadow:var(--shadow);
+transition:0.25s ease;
+}
+
+.panel:hover{
+transform:translateY(-3px);
+box-shadow:0 14px 40px rgba(0,0,0,0.08);
+}
+
+/* ===== INPUT ===== */
+
+input{
+background:#ffffff;
+border:1px solid var(--border);
+border-radius:14px;
+padding:14px 16px;
+font-size:15px;
+transition:0.2s;
+}
+
+input:focus{
+outline:none;
+border-color:var(--primary);
+box-shadow:0 0 0 3px rgba(34,197,94,0.15);
+}
+
+/* ===== BUTTONS ===== */
+
+button{
+border:none;
+border-radius:14px;
+padding:12px 18px;
+font-weight:600;
+cursor:pointer;
+transition:0.2s;
+}
+
+button.primary{
+background:var(--primary);
+color:white;
+}
+
+button.primary:hover{
+background:var(--primary-dark);
+transform:translateY(-1px);
+}
+
+button.secondary{
+background:var(--accent-soft);
+color:#9a3412;
+}
+
+button.secondary:hover{
+background:#ffd9c7;
+}
+
+/* ===== STATS ===== */
+
+.stat-card{
+background:var(--surface2);
+border:1px solid var(--border);
+border-radius:16px;
+padding:18px;
+text-align:center;
+transition:0.2s;
+}
+
+.stat-card:hover{
+border-color:var(--accent);
+transform:translateY(-2px);
+}
+
+.stat-title{
+font-size:13px;
+color:var(--muted);
+margin-bottom:6px;
+}
+
+.stat-value{
+font-size:28px;
+font-weight:700;
+color:var(--primary);
+font-family:var(--mono);
+}
+
+/* ===== GRAPH WRAPPER ===== */
+
+#cy-wrapper {
+  width: 100%;
+  height: 650px;
+  margin: 0 auto;
+  background: white;
+  border-radius: 24px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  padding: 6px;
+}
+
+/* smooth UI */
+
+*{
+transition:background 0.25s,box-shadow 0.25s,border 0.25s,transform 0.25s;
+}
+
+</style>
+
+</head>
+<body>
+
+<div class="workspace">
+
+
+<header>
+  <h1>Regular Expression → Automata Simulator</h1>
+  <p>// Thompson · Subset Construction · Partition Refinement</p>
+</header>
+
+<main>
+
+  <!-- Build Panel -->
+  <div class="panel">
+    <span class="panel-label">01 · Build Automata</span>
+    <input id="regex" type="text" placeholder="Enter regex e.g. (a|b)*abb" />
+    <button class="btn-primary" onclick="build()">▶ Build</button>
+    <select id="machineType" onchange="render()">
+      <option value="nfa">ε-NFA</option>
+      <option value="dfa">DFA</option>
+      <option value="min">Minimized DFA</option>
+    </select>
   </div>
 
-  <div class="tabs">
-    <button class="tab active" id="tab-nfa" onclick="switchTab('nfa')">ε-NFA</button>
-    <button class="tab" id="tab-dfa" onclick="switchTab('dfa')">DFA</button>
-    <button class="tab" id="tab-table" onclick="switchTab('table')">Transition table</button>
-    <button class="tab" id="tab-sim" onclick="switchTab('sim')">Simulate</button>
+  <!-- Simulate Panel -->
+  <div class="panel">
+    <span class="panel-label">02 · Simulate String</span>
+    <input id="inputString" type="text" placeholder="Enter string to test" />
+    <button class="btn-secondary" onclick="simulate()">⚡ Run</button>
+    <button class="btn-ghost" onclick="exportPNG()">⬇ Export PNG</button>
   </div>
 
-  <div class="legend">
-    <span class="leg"><span class="leg-c" style="background:#4CAF50;border-color:#2E7D32"></span>start</span>
-    <span class="leg"><span class="leg-c" style="background:#FF9800;border-color:#EF6C00"></span>accept</span>
-    <span class="leg"><span class="leg-c" style="background:#2196F3;border-color:#1565C0"></span>normal</span>
-    <span class="leg"><span class="leg-c" style="background:#9E9E9E;border-color:#616161"></span>dead (DFA)</span>
+  <!-- Status -->
+  <div id="status"></div>
+
+  <!-- Graph -->
+  <div id="cy-wrapper">
+    <span id="cy-label">Graph</span>
+    <div id="cy"></div>
   </div>
 
-  <div id="pane-nfa">
-    <div class="diagram-wrap"><svg id="svg-nfa" width="800" height="10" style="display:block"></svg></div>
-  </div>
-  <div id="pane-dfa" style="display:none">
-    <div class="diagram-wrap"><svg id="svg-dfa" width="800" height="10" style="display:block"></svg></div>
-  </div>
-  <div id="pane-table" style="display:none">
-    <div style="overflow-x:auto"><table class="trans-table" id="tbl"></table></div>
-  </div>
-  <div id="pane-sim" style="display:none">
-    <div class="sim-bar">
-      <input id="si" type="text" placeholder="test string…" value=""/>
-      <button class="btn" onclick="simNFA()">Test on NFA</button>
-      <button class="btn pri" onclick="simDFA()">Test on DFA</button>
+  <!-- Transition Table -->
+  <div class="table-section">
+    <h2>Transition Table</h2>
+    <div class="table-scroll">
+      <table id="transitionTable">
+        <thead><tr id="tableHeader"></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
     </div>
-    <div class="sim-result" id="sim-r"></div>
-    <div class="steps-box" id="sim-steps"></div>
   </div>
-</div>
 
-<script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+</main>
+
 <script>
-let curNFA=null, curDFA=null, nfaStates=[], dfaData=null;
-let sid=0;
-function ns(acc=false){return{id:sid++,accept:acc,trans:{}};}
-function eps(a,b){if(!a.trans['ε'])a.trans['ε']=[];a.trans['ε'].push(b);}
-function ch(c){const s=ns(),e=ns();s.trans[c]=[e];return{start:s,end:e};}
-function cat(a,b){eps(a.end,b.start);a.end.accept=false;return{start:a.start,end:b.end};}
-function uni(a,b){const s=ns(),e=ns();eps(s,a.start);eps(s,b.start);eps(a.end,e);eps(b.end,e);a.end.accept=false;b.end.accept=false;return{start:s,end:e};}
-function sta(a){const s=ns(),e=ns();eps(s,a.start);eps(s,e);eps(a.end,a.start);eps(a.end,e);a.end.accept=false;return{start:s,end:e};}
-function plu(a){const s=ns(),e=ns();eps(s,a.start);eps(a.end,a.start);eps(a.end,e);a.end.accept=false;return{start:s,end:e};}
-function opt(a){const s=ns(),e=ns();eps(s,a.start);eps(s,e);eps(a.end,e);a.end.accept=false;return{start:s,end:e};}
+/* ================================================================
+   regexParser.js
+   ================================================================ */
 
-function addDot(re){
-  let o='';
-  const isA=c=>/[a-zA-Z0-9\.]/.test(c)||c===')'||c==='*'||c==='+'||c==='?';
-  const isS=c=>/[a-zA-Z0-9\.\(]/.test(c);
-  for(let i=0;i<re.length;i++){o+=re[i];if(i+1<re.length&&isA(re[i])&&isS(re[i+1]))o+='·';}
-  return o;
-}
-function postfix(re){
-  const pr={'|':1,'·':2,'*':3,'+':3,'?':3};
-  re=addDot(re);let o=[],ops=[];
-  for(let c of re){
-    if(/[a-zA-Z0-9\.]/.test(c)){o.push(c);continue;}
-    if(c==='('){ops.push(c);continue;}
-    if(c===')'){while(ops.length&&ops[ops.length-1]!=='(')o.push(ops.pop());ops.pop();continue;}
-    while(ops.length&&ops[ops.length-1]!=='('&&(pr[ops[ops.length-1]]||0)>=(pr[c]||0)&&!new Set(['*','+','?']).has(c))o.push(ops.pop());
-    ops.push(c);
-  }
-  while(ops.length)o.push(ops.pop());
-  return o.join('');
-}
-function buildNFA(pf){
-  sid=0;const stk=[];
-  for(let c of pf){
-    if(c==='*'){stk.push(sta(stk.pop()));}
-    else if(c==='+'){stk.push(plu(stk.pop()));}
-    else if(c==='?'){stk.push(opt(stk.pop()));}
-    else if(c==='·'){const b=stk.pop(),a=stk.pop();stk.push(cat(a,b));}
-    else if(c==='|'){const b=stk.pop(),a=stk.pop();stk.push(uni(a,b));}
-    else{stk.push(ch(c==='.'?'Σ':c));}
-  }
-  if(stk.length!==1)throw new Error('Invalid regex');
-  stk[0].end.accept=true;return stk[0];
-}
-function collect(start){
-  const vis=new Set(),q=[start],all=[];
-  while(q.length){const s=q.shift();if(vis.has(s.id))continue;vis.add(s.id);all.push(s);Object.values(s.trans).flat().forEach(n=>q.push(n));}
-  return all.sort((a,b)=>a.id-b.id);
-}
-function epsClose(ids,stMap){
-  const res=new Set(ids),q=[...ids];
-  while(q.length){const id=q.shift();const s=stMap[id];if(!s)continue;(s.trans['ε']||[]).forEach(n=>{if(!res.has(n.id)){res.add(n.id);q.push(n.id);}});}
-  return [...res].sort((a,b)=>a-b);
-}
-function mvIds(ids,c,stMap){
-  const res=new Set();
-  ids.forEach(id=>{const s=stMap[id];if(!s)return;(s.trans[c]||[]).concat(c!=='Σ'?(s.trans['Σ']||[]):[]).forEach(n=>res.add(n.id));});
-  return [...res];
-}
-function nfa2dfa(nfa,states){
-  const stMap={};states.forEach(s=>stMap[s.id]=s);
-  const alpha=[...new Set(states.flatMap(s=>Object.keys(s.trans).filter(k=>k!=='ε'&&k!=='Σ')))].sort();
-  const startCl=epsClose([nfa.start.id],stMap);
-  const key=ids=>ids.join(',');
-  const dfaSts=[],dfaTr=[],queue=[startCl],seen={};
-  const getId=ids=>{const k=key(ids);if(seen[k]===undefined){seen[k]=dfaSts.length;const isAcc=ids.some(id=>stMap[id]&&stMap[id].accept);dfaSts.push({id:seen[k],nfaIds:ids,accept:isAcc,isStart:seen[k]===0});}return seen[k];};
-  getId(startCl);
-  while(queue.length){
-    const cur=queue.shift();const cid=getId(cur);
-    alpha.forEach(c=>{
-      const mv=mvIds(cur,c,stMap);
-      const cl=epsClose(mv,stMap);
-      const k=key(cl);
-      const isNew=seen[k]===undefined;
-      const tid=getId(cl);
-      if(cl.length===0){
-        const dead=getId([]);
-        dfaTr.push({from:cid,to:dead,label:c});
-      } else {
-        if(isNew)queue.push(cl);
-        dfaTr.push({from:cid,to:tid,label:c});
-      }
-    });
-  }
-  return{states:dfaSts,trans:dfaTr,alpha,startId:0};
+function precedence(op) {
+  if (op === "*") return 3
+  if (op === ".") return 2
+  if (op === "|") return 1
+  return 0
 }
 
-function validate(re){
-  if(!re)throw new Error('Empty expression');
-  let d=0;for(let c of re){if(c==='(')d++;else if(c===')'){d--;if(d<0)throw new Error('Unmatched )');}}
-  if(d)throw new Error('Unmatched (');
-  if(/[*+?|]/.test(re[0]))throw new Error('Cannot start with operator');
+function isSymbol(c) {
+  return /^[a-zA-Z0-9]$/.test(c)
 }
 
-function run(){
-  document.getElementById('err').style.display='none';
-  const re=document.getElementById('ri').value.trim();
-  try{
-    validate(re);
-    const pf=postfix(re);
-    const nfa=buildNFA(pf);
-    curNFA=nfa; nfaStates=collect(nfa.start);
-    const dfa=nfa2dfa(nfa,nfaStates);
-    curDFA=dfa; dfaData=dfa;
-    document.getElementById('s-nfa-st').textContent=nfaStates.length;
-    let nt=0;nfaStates.forEach(s=>Object.values(s.trans).forEach(ts=>nt+=ts.length));
-    document.getElementById('s-nfa-tr').textContent=nt;
-    document.getElementById('s-dfa-st').textContent=dfa.states.length;
-    document.getElementById('s-dfa-tr').textContent=dfa.trans.length;
-    document.getElementById('s-alpha').textContent='{'+dfa.alpha.join(',')+'}';
-    renderNFASvg();
-    renderDFASvg();
-    buildTable();
-    clearSim();
-  }catch(e){const el=document.getElementById('err');el.textContent='Error: '+e.message;el.style.display='block';}
-}
-
-function setEx(r){document.getElementById('ri').value=r;run();}
-
-function switchTab(t){
-  ['nfa','dfa','table','sim'].forEach(x=>{
-    document.getElementById('pane-'+x).style.display=x===t?'':'none';
-    document.getElementById('tab-'+x).className='tab'+(x===t?' active':'');
-  });
-}
-
-function layoutGraph(nodes, edges, nodeR=26){
-  const g=new dagre.graphlib.Graph({multigraph:true});
-  g.setGraph({rankdir:'LR',nodesep:80,ranksep:120,marginx:80,marginy:80});
-  g.setDefaultEdgeLabel(()=>({}));
-
-  nodes.forEach(n=>g.setNode(String(n.id),{width:60,height:60}));
-  edges.forEach((e,i)=>g.setEdge(String(e.from),String(e.to),{label:e.label},`${e.from}-${e.to}-${i}`));
-  dagre.layout(g);
-
-  const pos={};
-  nodes.forEach(n=>{const p=g.node(String(n.id));pos[n.id]={x:p.x,y:p.y};});
-  const gl=g.graph();
-  return{pos,W:Math.ceil((gl.width||600)+120),H:Math.ceil((gl.height||300)+120),graph:g};
-}
-
-function svgArrow(){
-return `<defs>
-  <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="3" orient="auto">
-    <path d="M0,0 L10,3 L0,6 Z" fill="#333"/>
-  </marker>
-</defs>`;
-}
-
-function drawEdges(nodes,edges,pos,R,forDFA,graph){
-  let s='';
-  const byPair={};
-  edges.forEach(e=>{const k=`${e.from}-${e.to}`;if(!byPair[k])byPair[k]=[];byPair[k].push(e.label);});
-  const items=[];
-  Object.entries(byPair).forEach(([k,labels])=>{
-    const [from,to]=k.split('-').map(Number);
-    const revK=`${to}-${from}`;
-    const hasBoth=Boolean(byPair[revK]&&from!==to);
-    if(forDFA){
-      labels.forEach((lbl,idx)=>items.push({from,to,lbl,idx,count:labels.length,hasBoth}));
-    }else{
-      items.push({from,to,lbl:labels.join(','),idx:0,count:1,hasBoth});
+function addConcat(regex) {
+  let result = ""
+  for (let i = 0; i < regex.length; i++) {
+    const c1 = regex[i]
+    const c2 = regex[i + 1]
+    result += c1
+    if (!c2) continue
+    if (
+      (isSymbol(c1) || c1 === "*" || c1 === ")") &&
+      (isSymbol(c2) || c2 === "(")
+    ) {
+      result += "."
     }
-  });
-  items.forEach(({from,to,lbl,idx,count,hasBoth})=>{
-    const p1=pos[from],p2=pos[to];if(!p1||!p2)return;
-    let pathD,lx,ly;
-    if(from===to){
-      const x=p1.x,y=p1.y-R-6;
-      const loopSpread=(idx-(count-1)/2)*14;
-      pathD=`M${x+loopSpread} ${y} C${x+45+loopSpread} ${y-80},${x-45+loopSpread} ${y-80},${x+loopSpread} ${y}`;
-      lx=x;
-      ly=y-48-loopSpread*0.2;
+  }
+  return result
+}
+
+function toPostfix(regex) {
+  regex = addConcat(regex)
+  const output = []
+  const stack = []
+  for (let token of regex) {
+    if (isSymbol(token)) {
+      output.push(token)
+    } else if (token === "(") {
+      stack.push(token)
+    } else if (token === ")") {
+      while (stack.length && stack[stack.length - 1] !== "(") {
+        output.push(stack.pop())
+      }
+      stack.pop()
     } else {
-      const edgeObj=graph&&graph.edge({v:String(from),w:String(to),name:`${from}-${to}-${idx}`});
-      const pts=edgeObj&&edgeObj.points?edgeObj.points:[];
-      const dx=p2.x-p1.x,dy=p2.y-p1.y,d=Math.sqrt(dx*dx+dy*dy)||1;
-      const ux=dx/d,uy=dy/d;
-        // Keep arrowheads clearly outside node circles.
-        const EDGE_GAP=R+14;
-        const sx=p1.x+ux*EDGE_GAP,sy=p1.y+uy*EDGE_GAP,ex=p2.x-ux*EDGE_GAP,ey=p2.y-uy*EDGE_GAP;
-      const nx=-uy,ny=ux;
-      const dirSign=from<to?1:-1;
-      const curveBase=hasBoth?(forDFA?30:42)*dirSign:0;
-      const spread=(idx-(count-1)/2)*(forDFA?20:0);
+      while (stack.length && precedence(stack[stack.length - 1]) >= precedence(token)) {
+        output.push(stack.pop())
+      }
+      stack.push(token)
+    }
+  }
+  while (stack.length) output.push(stack.pop())
+  return output.join("")
+}
 
-      if(pts.length>=2){
-        const mid=pts[Math.floor(pts.length/2)];
-        const ctrlX=mid.x+nx*(curveBase+spread),ctrlY=mid.y+ny*(curveBase+spread);
-        pathD=`M${sx} ${sy} Q${ctrlX} ${ctrlY} ${ex} ${ey}`;
-        lx=(sx+ctrlX*2+ex)/4;
-        ly=(sy+ctrlY*2+ey)/4;
-      }else{
-        const mx=(sx+ex)/2+nx*(curveBase+spread),my=(sy+ey)/2+ny*(curveBase+spread);
-        pathD=`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`;
-        lx=(sx+mx*2+ex)/4;
-        ly=(sy+my*2+ey)/4;
+function parseRegex(regex) {
+  return toPostfix(regex)
+}
+
+
+/* ================================================================
+   thompson.js
+   ================================================================ */
+
+let stateCounter = 0
+
+function newState() {
+  return "q" + (stateCounter++)
+}
+
+function createBasicNFA(symbol) {
+  const start = newState()
+  const end = newState()
+  const transitions = {}
+  transitions[start] = {}
+  transitions[start][symbol] = end
+  transitions[end] = {}
+  return { startState: start, acceptState: end, transitions }
+}
+
+function mergeTransitions(t1, t2) {
+  const result = {}
+  for (let s in t1) result[s] = { ...t1[s] }
+  for (let s in t2) result[s] = { ...t2[s] }
+  return result
+}
+
+function concatNFA(nfa1, nfa2) {
+  const transitions = mergeTransitions(nfa1.transitions, nfa2.transitions)
+  if (!transitions[nfa1.acceptState]) transitions[nfa1.acceptState] = {}
+  transitions[nfa1.acceptState]["ε"] = nfa2.startState
+  return { startState: nfa1.startState, acceptState: nfa2.acceptState, transitions }
+}
+
+function unionNFA(nfa1, nfa2) {
+  const start = newState()
+  const end = newState()
+  const transitions = mergeTransitions(nfa1.transitions, nfa2.transitions)
+  transitions[start] = { "ε": nfa1.startState }
+  transitions[start]["ε2"] = nfa2.startState
+  if (!transitions[nfa1.acceptState]) transitions[nfa1.acceptState] = {}
+  if (!transitions[nfa2.acceptState]) transitions[nfa2.acceptState] = {}
+  transitions[nfa1.acceptState]["ε"] = end
+  transitions[nfa2.acceptState]["ε"] = end
+  transitions[end] = {}
+  return { startState: start, acceptState: end, transitions }
+}
+
+function starNFA(nfa) {
+  const start = newState()
+  const end = newState()
+  const transitions = mergeTransitions(nfa.transitions, {})
+  transitions[start] = { "ε": nfa.startState }
+  transitions[start]["ε2"] = end
+  if (!transitions[nfa.acceptState]) transitions[nfa.acceptState] = {}
+  transitions[nfa.acceptState]["ε"] = nfa.startState
+  transitions[nfa.acceptState]["ε2"] = end
+  transitions[end] = {}
+  return { startState: start, acceptState: end, transitions }
+}
+
+function buildThompson(postfix) {
+  stateCounter = 0
+  const stack = []
+  for (let token of postfix) {
+    if (token === "*") {
+      stack.push(starNFA(stack.pop()))
+    } else if (token === ".") {
+      const nfa2 = stack.pop()
+      const nfa1 = stack.pop()
+      stack.push(concatNFA(nfa1, nfa2))
+    } else if (token === "|") {
+      const nfa2 = stack.pop()
+      const nfa1 = stack.pop()
+      stack.push(unionNFA(nfa1, nfa2))
+    } else {
+      stack.push(createBasicNFA(token))
+    }
+  }
+  const result = stack.pop()
+  return {
+    startState: result.startState,
+    acceptStates: [result.acceptState],
+    transitions: result.transitions
+  }
+}
+
+
+/* ================================================================
+   nfaToDfa.js
+   ================================================================ */
+
+function epsilonClosure(states, transitions) {
+  const stack = [...states]
+  const closure = new Set(states)
+  while (stack.length) {
+    const state = stack.pop()
+    const trans = transitions[state]
+    if (!trans) continue
+    for (let symbol in trans) {
+      if (symbol.startsWith("ε")) {
+        const next = trans[symbol]
+        if (!closure.has(next)) {
+          closure.add(next)
+          stack.push(next)
+        }
       }
     }
-    s+=`<path d="${pathD}" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round" marker-end="url(#arrow)" ${lbl==='ε'?'stroke-dasharray="4 3"':''}/>`;
-    s+=`<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" font-size="${forDFA?15:16}" font-family="var(--font-mono,monospace)" fill="#111" stroke="#fff" stroke-width="4" paint-order="stroke" font-weight="700">${lbl}</text>`;
-  });
-  return s;
-}
-
-function drawNodes(nodes,pos,R,labelFn){
-  let s='';
-  nodes.forEach(n=>{
-    const p=pos[n.id];if(!p)return;
-    const isS=n.isStart,isA=n.accept,isDead=n.isDead;
-    const fill=isDead?'#9E9E9E':isA?'#FF9800':isS?'#4CAF50':'#2196F3';
-    const stroke=isDead?'#616161':isA?'#EF6C00':isS?'#2E7D32':'#1565C0';
-    const sw=2;
-    s+=`<circle cx="${p.x}" cy="${p.y}" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-    if(isA)s+=`<circle cx="${p.x}" cy="${p.y}" r="${R-6}" fill="none" stroke="${stroke}" stroke-width="2"/>`;
-    if(isS)s+=`<path d="M${p.x-R-32} ${p.y} L${p.x-R-6} ${p.y}" fill="none" stroke="#333" stroke-width="3" stroke-linecap="round" marker-end="url(#arrow)"/>`;
-    s+=`<text x="${p.x}" y="${p.y}" text-anchor="middle" dominant-baseline="central" font-size="12" font-family="var(--font-sans,sans-serif)" fill="#111" font-weight="700">${labelFn(n)}</text>`;
-  });
-  return s;
-}
-
-function renderNFASvg(){
-  const nodes=nfaStates.map(s=>({id:s.id,isStart:s.id===curNFA.start.id,accept:s.accept}));
-  const edges=[];
-  nfaStates.forEach(s=>Object.entries(s.trans).forEach(([l,ts])=>ts.forEach(t=>edges.push({from:s.id,to:t.id,label:l}))));
-  const {pos,W,H,graph}=layoutGraph(nodes,edges);
-  const svg=document.getElementById('svg-nfa');
-  svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,26,false,graph)+drawNodes(nodes,pos,26,n=>`q${n.id}`);
-}
-
-function renderDFASvg(){
-  const dfa=dfaData;
-  const nodes=dfa.states.map(s=>({id:s.id,isStart:s.isStart,accept:s.accept,isDead:s.nfaIds.length===0}));
-  // Build edges from the same transition mapping as table rendering for consistency.
-  const trMap={};
-  dfa.trans.forEach(t=>{if(!trMap[t.from])trMap[t.from]={};trMap[t.from][t.label]=t.to;});
-  const edges=[];
-  dfa.states.forEach(s=>dfa.alpha.forEach(c=>{const to=(trMap[s.id]||{})[c];if(to!==undefined)edges.push({from:s.id,to,label:c});}));
-  const {pos,W,H,graph}=layoutGraph(nodes,edges);
-  const svg=document.getElementById('svg-dfa');
-  svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  svg.innerHTML=svgArrow()+drawEdges(nodes,edges,pos,26,true,graph)+drawNodes(nodes,pos,26,n=>`D${n.id}`);
-}
-
-function buildTable(){
-  const dfa=dfaData;
-  const alpha=dfa.alpha;
-  const trMap={};
-  dfa.trans.forEach(t=>{if(!trMap[t.from])trMap[t.from]={};trMap[t.from][t.label]=t.to;});
-  let html=`<tr><th>State</th><th>NFA set</th>`;
-  alpha.forEach(c=>html+=`<th>${c}</th>`);
-  html+=`</tr>`;
-  dfa.states.forEach(s=>{
-    const isDead=s.nfaIds.length===0;
-    let badges='';
-    if(s.isStart)badges+=`<span class="badge badge-start">start</span> `;
-    if(s.accept)badges+=`<span class="badge badge-acc">accept</span>`;
-    if(isDead)badges+=`<span class="badge badge-dead">dead</span>`;
-    html+=`<tr><td>D${s.id} ${badges}</td><td>{${s.nfaIds.map(i=>'q'+i).join(',')||'∅'}}</td>`;
-    alpha.forEach(c=>{const to=(trMap[s.id]||{})[c];html+=`<td>${to!==undefined?'D'+to:'—'}</td>`;});
-    html+=`</tr>`;
-  });
-  document.getElementById('tbl').innerHTML=html;
-}
-
-function clearSim(){document.getElementById('sim-r').className='sim-result';document.getElementById('sim-steps').classList.remove('show');}
-
-function simNFA(){
-  if(!curNFA)return;
-  const str=document.getElementById('si').value;
-  const stMap={};nfaStates.forEach(s=>stMap[s.id]=s);
-  let cur=epsClose([curNFA.start.id],stMap);
-  const steps=[`Start ε-closure: {${cur.map(i=>'q'+i).join(',')}}`];
-  for(let c of str){
-    const mv=mvIds(cur,c,stMap);
-    cur=epsClose(mv,stMap);
-    steps.push(`'${c}' → move+ε: {${cur.map(i=>'q'+i).join(',')||'∅'}}`);
   }
-  const acc=cur.some(id=>stMap[id]&&stMap[id].accept);
-  showSimResult(acc,str,'NFA',steps);
+  return Array.from(closure)
 }
 
-function simDFA(){
-  if(!dfaData)return;
-  const str=document.getElementById('si').value;
-  const dfa=dfaData;
-  const trMap={};
-  dfa.trans.forEach(t=>{if(!trMap[t.from])trMap[t.from]={};trMap[t.from][t.label]=t.to;});
-  let cur=dfa.startId;
-  const steps=[`Start: D${cur}`];
-  for(let c of str){
-    const nxt=(trMap[cur]||{})[c];
-    if(nxt===undefined){steps.push(`'${c}' → no transition (reject)`);cur=-1;break;}
-    cur=nxt;steps.push(`'${c}' → D${cur}`);
+function move(states, symbol, transitions) {
+  const result = new Set()
+  for (let state of states) {
+    const trans = transitions[state]
+    if (trans && trans[symbol]) result.add(trans[symbol])
   }
-  const acc=cur>=0&&dfa.states[cur]&&dfa.states[cur].accept;
-  showSimResult(acc,str,'DFA',steps);
+  return Array.from(result)
 }
 
-function showSimResult(acc,str,which,steps){
-  const r=document.getElementById('sim-r');
-  r.textContent=(acc?'✓ ':'✗ ')+`"${str||'ε'}" is ${acc?'ACCEPTED':'REJECTED'} by ${which}`;
-  r.className='sim-result '+(acc?'acc':'rej');
-  const sb=document.getElementById('sim-steps');
-  sb.innerHTML=steps.map(s=>`<div class="step-row">${s}</div>`).join('');
-  sb.classList.add('show');
+function setName(set) {
+  return set.sort().join(",")
 }
 
-function epsClose(ids,stMap){
-  const res=new Set(ids),q=[...ids];
-  while(q.length){const id=q.shift();const s=stMap[id];if(!s)continue;(s.trans['ε']||[]).forEach(n=>{if(!res.has(n.id)){res.add(n.id);q.push(n.id);}});}
-  return[...res].sort((a,b)=>a-b);
-}
-function mvIds(ids,c,stMap){
-  const res=new Set();
-  ids.forEach(id=>{const s=stMap[id];if(!s)return;(s.trans[c]||[]).concat(c!=='Σ'?(s.trans['Σ']||[]):[]).forEach(n=>res.add(n.id));});
-  return[...res];
+function convertNfaToDfa(nfa) {
+  const alphabet = new Set()
+  for (let state in nfa.transitions) {
+    for (let symbol in nfa.transitions[state]) {
+      if (!symbol.startsWith("ε")) alphabet.add(symbol)
+    }
+  }
+  const dfaTransitions = {}
+  const dfaAcceptStates = []
+  const startClosure = epsilonClosure([nfa.startState], nfa.transitions)
+  const statesMap = {}
+  const queue = []
+  const startName = setName(startClosure)
+  statesMap[startName] = startClosure
+  queue.push(startClosure)
+  while (queue.length) {
+    const currentSet = queue.shift()
+    const currentName = setName(currentSet)
+    dfaTransitions[currentName] = {}
+    for (let symbol of alphabet) {
+      const moved = move(currentSet, symbol, nfa.transitions)
+      if (!moved.length) continue
+      const closure = epsilonClosure(moved, nfa.transitions)
+      const name = setName(closure)
+      dfaTransitions[currentName][symbol] = name
+      if (!statesMap[name]) {
+        statesMap[name] = closure
+        queue.push(closure)
+      }
+    }
+  }
+  for (let name in statesMap) {
+    const set = statesMap[name]
+    for (let s of set) {
+      if (nfa.acceptStates.includes(s)) {
+        dfaAcceptStates.push(name)
+        break
+      }
+    }
+  }
+  return {
+    startState: startName,
+    acceptStates: dfaAcceptStates,
+    transitions: dfaTransitions
+  }
 }
 
-document.getElementById('ri').addEventListener('keydown',e=>{if(e.key==='Enter')run();});
-document.getElementById('si').addEventListener('keydown',e=>{if(e.key==='Enter')simDFA();});
-run();
+
+/* ================================================================
+   minimizeDfa.js
+   ================================================================ */
+
+function getAlphabet(transitions) {
+  const alphabet = new Set()
+  for (let state in transitions) {
+    for (let symbol in transitions[state]) alphabet.add(symbol)
+  }
+  return Array.from(alphabet)
+}
+
+function findPartition(state, partitions) {
+  for (let i = 0; i < partitions.length; i++) {
+    if (partitions[i].includes(state)) return i
+  }
+  return -1
+}
+
+function minimizeDfa(dfa) {
+  const alphabet = getAlphabet(dfa.transitions)
+  const states = Object.keys(dfa.transitions)
+  const accept = new Set(dfa.acceptStates)
+  const nonAccept = states.filter(s => !accept.has(s))
+  let partitions = []
+  if (accept.size) partitions.push([...accept])
+  if (nonAccept.length) partitions.push(nonAccept)
+  let changed = true
+  while (changed) {
+    changed = false
+    const newPartitions = []
+    for (let group of partitions) {
+      const map = {}
+      for (let state of group) {
+        let signature = ""
+        for (let symbol of alphabet) {
+          const next = dfa.transitions[state]?.[symbol]
+          const index = findPartition(next, partitions)
+          signature += index + "|"
+        }
+        if (!map[signature]) map[signature] = []
+        map[signature].push(state)
+      }
+      const groups = Object.values(map)
+      newPartitions.push(...groups)
+      if (groups.length > 1) changed = true
+    }
+    partitions = newPartitions
+  }
+  const newTransitions = {}
+  const newAcceptStates = []
+  let newStartState = null
+  const stateMap = {}
+  partitions.forEach((group, index) => {
+    const name = "S" + index
+    group.forEach(s => { stateMap[s] = name })
+  })
+  for (let group of partitions) {
+    const rep = group[0]
+    const newState = stateMap[rep]
+    newTransitions[newState] = {}
+    for (let symbol of alphabet) {
+      const next = dfa.transitions[rep]?.[symbol]
+      if (next) newTransitions[newState][symbol] = stateMap[next]
+    }
+  }
+  for (let s of dfa.acceptStates) {
+    const ns = stateMap[s]
+    if (!newAcceptStates.includes(ns)) newAcceptStates.push(ns)
+  }
+  newStartState = stateMap[dfa.startState]
+  return { startState: newStartState, acceptStates: newAcceptStates, transitions: newTransitions }
+}
+
+
+/* ================================================================
+   simulator.js
+   ================================================================ */
+
+function simulateDFA(machine, input) {
+  let currentState = machine.startState
+  const path = [currentState]
+  for (let symbol of input) {
+    const transitions = machine.transitions[currentState]
+    if (!transitions || !transitions[symbol]) return { accepted: false, path }
+    currentState = transitions[symbol]
+    path.push(currentState)
+  }
+  const accepted = machine.acceptStates.includes(currentState)
+  return { accepted, path }
+}
+
+async function simulateStep(machine, input) {
+  let currentState = machine.startState
+  highlightState(currentState)
+  for (let symbol of input) {
+    await sleep(700)
+    const next = machine.transitions[currentState]?.[symbol]
+    if (!next) { showStatus("REJECT", false); return false }
+    currentState = next
+    highlightState(currentState)
+  }
+  const accepted = machine.acceptStates.includes(currentState)
+  showStatus(accepted ? "ACCEPT" : "REJECT", accepted)
+  return accepted
+}
+
+function getNextState(machine, state, symbol) {
+  if (!machine.transitions[state]) return null
+  return machine.transitions[state][symbol] || null
+}
+
+
+/* ================================================================
+   visualizer.js
+   ================================================================ */
+
+let cy = null
+
+function drawAutomata(machine) {
+  const elements = []
+
+  for (let state in machine.transitions) {
+    const isStart = state === machine.startState
+    const isFinal = machine.acceptStates.includes(state)
+    elements.push({
+      data: { id: state, label: state },
+      classes: isFinal ? "final-state" : ""
+    })
+    if (isStart) {
+      const startId = "start_" + state
+      elements.push({ data: { id: startId } })
+      elements.push({ data: { source: startId, target: state } })
+    }
+  }
+
+  for (let state in machine.transitions) {
+    const trans = machine.transitions[state]
+    for (let symbol in trans) {
+      const target = trans[symbol]
+      elements.push({
+        data: {
+          id: state + "_" + symbol + "_" + target,
+          source: state,
+          target: target,
+          label: symbol
+        }
+      })
+    }
+  }
+
+  cy = cytoscape({
+    container: document.getElementById("cy"),
+    elements: elements,
+    style: [
+      {
+        selector: "node",
+        style: {
+          "background-color": "#0d2044",
+          "border-width": 2,
+          "border-color": "#00d4ff",
+          "label": "data(label)",
+          "text-valign": "center",
+          "text-halign": "center",
+          "color": "#ff0000",
+          "font-family": "JetBrains Mono, monospace",
+          "font-size": "13px",
+          "width": "44px",
+          "height": "44px",
+          "text-outline-width": 0
+        }
+      },
+      {
+        selector: ".final-state",
+        style: {
+          "border-width": 4,
+          "border-color": "#10b981",
+          "background-color": "#052818"
+        }
+      },
+      {
+        selector: ".node-active",
+        style: {
+          "background-color": "#00d4ff",
+          "border-color": "#fff",
+          "color": "#000",
+          "border-width": 3,
+          "font-weight": "bold"
+        }
+      },
+      {
+        selector: "node[id ^= 'start_']",
+        style: {
+          "width": "6px",
+          "height": "6px",
+          "background-color": "#00d4ff",
+          "border-width": 0,
+          "label": ""
+        }
+      },
+      {
+        selector: "edge",
+        style: {
+          "curve-style": "bezier",
+          "target-arrow-shape": "triangle",
+          "line-color": "#1e3050",
+          "target-arrow-color": "#00d4ff",
+          "label": "data(label)",
+          "font-family": "JetBrains Mono, monospace",
+          "font-size": "11px",
+          "color": "#00d4ff",
+          "text-background-opacity": 1,
+          "text-background-color": "#060a10",
+          "text-background-padding": "3px",
+          "width": 2
+        }
+      }
+    ],
+    layout: {
+      name: "dagre",
+      rankDir: "LR",
+      nodeSep: 70,
+      edgeSep: 10,
+      rankSep: 90
+    }
+  })
+
+  // Update graph label
+  const type = document.getElementById("machineType").value
+  const labels = { nfa: "ε-NFA Graph", dfa: "DFA Graph", min: "Minimized DFA Graph" }
+  document.getElementById("cy-label").textContent = labels[type] || "Graph"
+}
+
+
+/* ================================================================
+   app.js
+   ================================================================ */
+
+let nfa = null
+let dfa = null
+let minDfa = null
+let currentMachine = null
+
+function build() {
+  const regex = document.getElementById("regex").value.trim()
+  if (!regex) { alert("Please enter a regular expression"); return }
+  try {
+    const postfix = toPostfix(regex)
+    nfa = buildThompson(postfix)
+    dfa = convertNfaToDfa(nfa)
+    minDfa = minimizeDfa(dfa)
+    render()
+  } catch (err) {
+    console.error(err)
+    alert("Invalid Regular Expression")
+  }
+}
+
+function render() {
+  const type = document.getElementById("machineType").value
+  if (type === "nfa") currentMachine = nfa
+  if (type === "dfa") currentMachine = dfa
+  if (type === "min") currentMachine = minDfa
+  if (!currentMachine) return
+  drawAutomata(currentMachine)
+  updateTransitionTable(currentMachine)
+}
+
+async function simulate() {
+  const input = document.getElementById("inputString").value
+
+  if (!minDfa) {
+    alert("Build automata first")
+    return
+  }
+
+  /* FORCE DFA */
+  document.getElementById("machineType").value = "min"
+  currentMachine = minDfa
+  drawAutomata(minDfa)
+
+  document.getElementById("status").textContent = ""
+  document.getElementById("status").className = ""
+
+  let state = minDfa.startState
+
+  highlightState(state)
+  for (let char of input) {
+    await sleep(700)
+    const next = minDfa.transitions[state]?.[char]
+    if (!next) {
+      showStatus("REJECT", false)
+      return
+    }
+    state = next
+    highlightState(state)
+  }
+
+  const accept = minDfa.acceptStates.includes(state)
+  showStatus(accept ? "ACCEPT" : "REJECT", accept)
+}
+
+function highlightState(state) {
+  if (!window.cy) return
+  cy.nodes().removeClass("node-active")
+  cy.getElementById(state).addClass("node-active")
+}
+
+function showStatus(text, success) {
+  const el = document.getElementById("status")
+  el.textContent = text
+  el.className = success ? "status-accept" : "status-reject"
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function updateTransitionTable(machine) {
+  const header = document.getElementById("tableHeader")
+  const body = document.getElementById("tableBody")
+  header.innerHTML = ""
+  body.innerHTML = ""
+  const alphabet = new Set()
+  for (let s in machine.transitions) {
+    for (let a in machine.transitions[s]) alphabet.add(a)
+  }
+  header.innerHTML = "<th>State</th>"
+  alphabet.forEach(a => { header.innerHTML += `<th>${a}</th>` })
+  for (let state in machine.transitions) {
+    let row = `<tr><td>${state}</td>`
+    alphabet.forEach(a => {
+      const target = machine.transitions[state][a] || "—"
+      row += `<td>${target}</td>`
+    })
+    row += "</tr>"
+    body.innerHTML += row
+  }
+}
+
+function exportPNG() {
+  if (!window.cy) return
+  const png = cy.png({ scale: 2, full: true, bg: "#060a10" })
+  const link = document.createElement("a")
+  link.href = png
+  link.download = "automata.png"
+  link.click()
+}
+
+// Allow Enter key to trigger build
+document.getElementById("regex").addEventListener("keydown", e => {
+  if (e.key === "Enter") build()
+})
 </script>
+</div>
+</body>
+</html>
